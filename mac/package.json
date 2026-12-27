@@ -1,0 +1,9 @@
+{
+  "name": "tessalore-mac-downloads",
+  "private": true,
+  "type": "module",
+  "description": "Packs the released app into the Mac downloads. The app's source is not here.",
+  "devDependencies": {
+    "@electron/packager": "20.3.1"
+  }
+}

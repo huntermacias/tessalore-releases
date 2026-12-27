@@ -1,0 +1,52 @@
+name: Mac download
+# Packs the released app into the two disk images that tessalore.app offers, installs from them on a real Mac and opens the app.
+# It starts from the signed app that installed copies update from, so the source code is neither here nor needed.
+# It publishes nothing: the disk images are kept with the run for two weeks. For a new version, put its build number in BUILD.
+on:
+  push:
+    branches: [build-mac-downloads]
+permissions:
+  contents: read
+env:
+  BUILD: 1798411420 # 0.14.0
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: macos-latest, name: apple-silicon }
+          - { on: macos-15-intel, name: intel }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: mac }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - name: Make the app from the signed release
+        run: |
+          node make-app.mjs "$BUILD" "$RUNNER_TEMP/made"
+          echo "APP=$(find "$RUNNER_TEMP/made" -maxdepth 2 -name '*.app')" >> "$GITHUB_ENV"
+      - name: Make the disk image
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python" && "$RUNNER_TEMP/python/bin/pip" install -q dmgbuild==2.0.0
+          cp -R "$APP/Contents/Resources/app/desktop" "$RUNNER_TEMP/look"; look="$RUNNER_TEMP/look/disk-image"
+          mkdir out; image="out/Tessalore-mac-${{ matrix.name }}.dmg"
+          "$RUNNER_TEMP/python/bin/dmgbuild" -s "$look/settings.py" -D app="$APP" -D here="$look" Tessalore "$image"
+          echo "::notice::${{ matrix.name }}: $(defaults read "$APP/Contents/Info" CFBundleShortVersionString), $(lipo -archs "$APP/Contents/MacOS/Tessalore"), $(stat -f %z "$image") bytes, needs macOS $(defaults read "$APP/Contents/Info" LSMinimumSystemVersion), sha256 $(shasum -a 256 "$image" | cut -c1-64)"
+      - uses: actions/upload-artifact@v5
+        with: { name: 'Tessalore-mac-${{ matrix.name }}', path: 'mac/out/*.dmg', retention-days: 14, compression-level: 0 }
+      - name: Look at its window
+        run: |
+          open out/*.dmg; sleep 10; screencapture -x "$RUNNER_TEMP/window.png" && sips -s format jpeg -s formatOptions 60 -Z 1100 "$RUNNER_TEMP/window.png" --out "$RUNNER_TEMP/window.jpg" > /dev/null || true
+          echo "WINDOW-START"; base64 -i "$RUNNER_TEMP/window.jpg" | fold -w 4000 || true; echo "WINDOW-END"
+      - name: Open it from the disk image, install it from there and open it again
+        run: node check-disk-image.mjs "$(ls "$PWD"/out/*.dmg)" "$APP"
+      - name: Open the installed app with and without a copy already running
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent /Applications/Tessalore.app "$RUNNER_TEMP/installed.zip"; rm -rf ~/Tessalore /Applications/Tessalore.app
+          node check-download.mjs "$RUNNER_TEMP/installed.zip" "$APP"
