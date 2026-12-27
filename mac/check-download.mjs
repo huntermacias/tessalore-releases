@@ -13,15 +13,15 @@ import path from 'node:path'
 const PARTS = ['desktop', 'server', 'dist', 'product.json', 'build.json']
 const product = JSON.parse(readFileSync(path.join(process.argv[3], 'Contents/Resources/app/product.json'), 'utf8')), NAME = product.name + '.app', DEBUG = 9333
 const downloads = path.join(homedir(), 'Downloads'), got = path.join(downloads, NAME), place = '/Applications/' + NAME, versions = path.join(homedir(), 'Library/Application Support', product.data, 'versions')
-// The first start from a new disk can take over a minute on an Intel Mac, which checks the whole app first.
-const wait = ms => new Promise(r => setTimeout(r, ms)), until = async f => { for (const end = Date.now() + 180000; Date.now() < end; await wait(500)) try { if (await f()) return true } catch (e) { last = e.message } return false }
+// The first start from a new disk can take minutes on an Intel Mac, which checks the whole app first.
+const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, seconds = 180) => { for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(500)) try { if (await f()) return true } catch (e) { last = e.message } return false }
 const say = (kind, text) => console.log(`::${kind}::${text.trim().replace(/\n/g, ' / ')}`)
 let last = '', step = 'start'
 /** Each check needs the one before it, so the first that fails ends the run. */
 const ok = (what, yes, more = '') => { step = 'after: ' + what; if (yes) return say('notice', `ok: ${what} ${more}`); say('error', `FAILED: ${what} ${more} | last error: ${last} | open: ${running()}`); process.exit(1) }
 /** Runs a command that must not be able to hold up the rest. */
 const run = (cmd, ...args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 60000 }); if (r.status !== 0) { say('error', `FAILED: ${cmd} ${args.join(' ')} ${r.error?.message ?? ''} ${r.stderr}`); process.exit(1) } }
-setTimeout(() => { say('error', `FAILED: took too long, ${step} | last error: ${last} | open: ${running()}`); process.exit(1) }, 15 * 60000).unref()
+setTimeout(() => { say('error', `FAILED: took too long, ${step} | last error: ${last} | open: ${running()}`); process.exit(1) }, 20 * 60000).unref()
 
 /** Where the open copies run from. */
 const running = () => spawnSync('ps', ['-Axo', 'args'], { encoding: 'utf8', timeout: 10000 }).stdout.split('\n').map(l => l.match(new RegExp(`^(/.*/${NAME})/Contents/MacOS/${product.name}(?!.*server/index)`))?.[1]).filter(Boolean)
@@ -46,7 +46,11 @@ async function inWindow(code) {
     })
   } finally { socket.close() }
 }
-const words = () => inWindow('document.body.innerText'), shows = async () => { const yes = await until(async () => /Today/.test(await words())); return [yes, (await words().catch(e => e.message) ?? 'no window').slice(0, 50)] }
+const words = () => inWindow('document.body.innerText'), shows = async seconds => {
+  const start = Date.now(), yes = await until(async () => /Today/.test(await words()), seconds), took = `after ${Math.round((Date.now() - start) / 1000)} s`
+  if (!yes) console.log(spawnSync('sh', ['-c', `for p in $(pgrep -x ${product.name}); do ps -o pid,stat,time,etime,command -p $p; sample $p 2 -mayDie | head -60; done; ps -Aro pid,%cpu,time,comm | head -8`], { encoding: 'utf8', timeout: 60000 }).stdout)
+  return [yes, took]
+}
 const shut = async () => { await inWindow('window.close()').catch(() => {}); return until(async () => await words() === null) }
 
 download()
@@ -54,7 +58,7 @@ const image = path.join(tmpdir(), 'download.dmg'), disk = path.join(tmpdir(), 'r
 run('hdiutil', 'create', '-quiet', '-ov', '-srcfolder', got, '-volname', 'Download', '-format', 'UDRO', image); mkdirSync(disk, { recursive: true })
 run('hdiutil', 'attach', '-quiet', '-nobrowse', '-readonly', '-mountpoint', disk, image)
 open(path.join(disk, NAME))
-ok('from a read-only place it shows the workspace', ...await shows())
+ok('from a read-only place it shows the workspace', ...await shows(480))
 ok('it makes a library', await until(() => existsSync(path.join(homedir(), product.home, 'collections.json'))), running())
 ok('its window closes', await shut())
 open(got)
