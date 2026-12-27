@@ -1,11 +1,11 @@
 {
-  "version": "0.12.0",
-  "build": 1798338799,
-  "commit": "2a32b2a",
+  "version": "0.12.1",
+  "build": 1798354648,
+  "commit": "0f1b545",
   "shell": 1,
-  "file": "app-1798338799.gz",
-  "sha256": "05d77305f9df9482441371a1d92fc2ae502f7e7526f8209e4db7ca4fc9f9f567",
+  "file": "app-1798354648.gz",
+  "sha256": "73e9120446c31ebbe0525d687bac9176f480f9e6b2eea14c82012014dee6d64f",
   "signatures": [
-    "jjKjm22z/6wgWTp1cHow81NkSVNVIxs8jIBmGlK4kVejJjxORZNavktTkvbURch5WSnf3RQTQVXkKCtwWMi7Dg=="
+    "dSeR/daxKT+JQI4qspGo/WRKXYb/hFeHHzm3r4kOTQyWexCC6tbUZJoMtlt7fwolcwGULLEhek1xCTYvHWHEBg=="
   ]
 }
