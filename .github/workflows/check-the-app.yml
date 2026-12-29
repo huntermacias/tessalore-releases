@@ -1,0 +1,76 @@
+name: Check the app
+# Tries a built app on real Macs, before it is released. It publishes nothing.
+# GitHub gives up on a job that finds no free Mac within 15 minutes, so they do not all ask for one at once.
+on:
+  push:
+    branches: [check-the-app]
+permissions:
+  contents: read
+jobs:
+  # Installed, opened, and offered updates that it should refuse or take.
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && node make.mjs unpack update/app-*.gz .
+      - run: node make.mjs install . && node test/mac-app.mjs
+  # Somebody who downloaded it, also when another copy is open.
+  download:
+    needs: install
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && node make.mjs unpack update/app-*.gz .
+      - run: ditto -c -k --sequesterRsrc --keepParent "$(node make.mjs app . "$RUNNER_TEMP/made")" "$RUNNER_TEMP/app.zip"
+      - run: node test/mac-download.mjs "$RUNNER_TEMP/app.zip"
+      - run: node test/mac-files.mjs "$(find ~/Downloads -maxdepth 1 -name '*.app')"
+  # Somebody who still has the app under its earlier name gets this one through an ordinary update.
+  rename:
+    needs: browsers
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && node make.mjs unpack update/app-*.gz .
+      - name: Install 0.11.1, the last version called Tessera
+        run: |
+          curl -sfL -o "$RUNNER_TEMP/earlier.gz" https://raw.githubusercontent.com/huntermacias/tessera-releases/0e10631e6fb427f5f3033109f6d2fe36fa094376/app-1798320674.gz
+          node make.mjs unpack "$RUNNER_TEMP/earlier.gz" "$RUNNER_TEMP/earlier"
+          node test/mac-rename.mjs --trust "$RUNNER_TEMP/earlier"
+          node make.mjs install "$RUNNER_TEMP/earlier"
+      - run: node test/mac-rename.mjs Tessera
+  # On Intel, because Safari cannot draw on the Apple silicon Macs of a public repository, not even on an empty page.
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix: { browser: [safari, firefox] }
+    name: ${{ matrix.browser }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node make.mjs unpack update/app-*.gz . && mkdir dist-web && tar xzf web.tar.gz -C dist-web
+      - if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+      - if: matrix.browser == 'firefox'
+        run: |
+          [ -d /Applications/Firefox.app ] || brew install --cask firefox
+          command -v geckodriver || brew install geckodriver
+      - run: node test/browsers.mjs ${{ matrix.browser }}
+      - run: WEB=1 node test/browsers.mjs ${{ matrix.browser }}
