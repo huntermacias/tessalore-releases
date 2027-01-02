@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  BUILD: 1798411420 # 0.14.0
+  BUILD: 1798541177 # 0.15.0
 jobs:
   image:
     strategy:
