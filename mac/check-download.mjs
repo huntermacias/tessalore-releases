@@ -48,7 +48,7 @@ async function inWindow(code) {
 }
 const words = () => inWindow('document.body.innerText'), shows = async seconds => {
   const start = Date.now(), yes = await until(async () => /Today/.test(await words()), seconds), took = `after ${Math.round((Date.now() - start) / 1000)} s`
-  if (!yes) console.log(spawnSync('sh', ['-c', `for p in $(pgrep -x ${product.name}); do ps -o pid,stat,time,etime,command -p $p; sample $p 2 -mayDie | head -60; done; ps -Aro pid,%cpu,time,comm | head -8`], { encoding: 'utf8', timeout: 60000 }).stdout)
+  if (!yes) console.log(spawnSync('sh', ['-c', `for p in $(pgrep -x ${product.name}); do ps -o pid,stat,time,etime,command -p $p; sample $p 2 -mayDie > /tmp/sample.txt; head -60 /tmp/sample.txt; echo "alert on screen: $(grep -c 'NSAlert\\|runModal' /tmp/sample.txt)"; done; screencapture -x /tmp/stuck.png && sips -s format jpeg -s formatOptions 60 -Z 1100 /tmp/stuck.png --out /tmp/stuck.jpg > /dev/null; echo STUCK-START; base64 -i /tmp/stuck.jpg | fold -w 4000; echo STUCK-END; ps -Aro pid,%cpu,time,comm | head -8`], { encoding: 'utf8', timeout: 90000, maxBuffer: 2e7 }).stdout)
   return [yes, took]
 }
 const shut = async () => { await inWindow('window.close()').catch(() => {}); return until(async () => await words() === null) }
