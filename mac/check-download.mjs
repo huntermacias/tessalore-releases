@@ -65,7 +65,8 @@ open(got)
 ok('a second copy brings the first one back', ...await shows())
 ok('only one of them is open', await until(() => running().length === 1), running())
 ok('it quits when asked', await quit())
-run('hdiutil', 'detach', '-quiet', disk)
+// The Mac may still be reading the disk for a moment after the app has quit.
+ok('its disk can be put away', await until(() => spawnSync('hdiutil', ['detach', '-quiet', disk], { timeout: 30000 }).status === 0))
 
 open(got)
 ok('it opens from Downloads', ...await shows())
